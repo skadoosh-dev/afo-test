@@ -1,6 +1,8 @@
 Advani Family Office – Next.js 15 + PostgreSQL
 ================================================
 
+**Primary Developer:** [skadoosh-dev](https://github.com/skadoosh-dev) (tushartapadia@gmail.com)
+
 Getting Started
 ---------------
 
@@ -37,3 +39,4 @@ Deploy to Vercel
 2) Import to Vercel
 3) Set env var `DATABASE_URL` with your PostgreSQL connection string
 4) Deploy
+# afo-test

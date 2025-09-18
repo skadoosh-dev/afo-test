@@ -1,7 +1,12 @@
 {
-  "name": "web",
+  "name": "advani-family-office",
   "version": "0.1.0",
   "private": true,
+  "author": "skadoosh-dev <tushartapadia@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/skadoosh-dev/advani-family-office.git"
+  },
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build --turbopack",
