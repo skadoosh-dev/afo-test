@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { Search, Plus, Edit2, Trash2, Home, MapPin, DollarSign, TrendingUp, X, ChevronDown } from "lucide-react";
+import { useEffect, useMemo, useState, useCallback } from "react";
+import { Search, Plus, Edit2, Trash2, Home, DollarSign, X, ChevronDown } from "lucide-react";
 
 type SortOrder = "asc" | "desc";
 
@@ -20,7 +20,6 @@ type RealEstate = {
 
 export default function RealEstatePage() {
   const [properties, setProperties] = useState<RealEstate[]>([]);
-  const [loading] = useState(true);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -53,9 +52,25 @@ export default function RealEstatePage() {
     total_value_usd: 0
   });
 
+  const fetchSummary = useCallback(async () => {
+    try {
+      const res = await fetch("/api/real-estate/summary", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = (await res.json()) as typeof summary;
+      setSummary({
+        total_properties: Number(json.total_properties || 0),
+        active_properties: Number(json.active_properties || 0),
+        total_value_aud: Number(json.total_value_aud || 0),
+        total_value_usd: Number(json.total_value_usd || 0)
+      });
+    } catch (error) {
+      console.error("Failed to fetch summary:", error);
+    }
+  }, []);
+
   useEffect(() => {
     void Promise.all([fetchProperties(), fetchSummary()]);
-  }, []);
+  }, [fetchSummary]);
 
   useEffect(() => {
     function handleClickOutside() {
@@ -85,22 +100,6 @@ export default function RealEstatePage() {
     }
     const data = (await res.json()) as unknown;
     setProperties(Array.isArray(data) ? (data as RealEstate[]) : []);
-  }
-
-  async function fetchSummary() {
-    try {
-      const res = await fetch("/api/real-estate/summary", { cache: "no-store" });
-      if (!res.ok) return;
-      const json = (await res.json()) as typeof summary;
-      setSummary({
-        total_properties: Number(json.total_properties || 0),
-        active_properties: Number(json.active_properties || 0),
-        total_value_aud: Number(json.total_value_aud || 0),
-        total_value_usd: Number(json.total_value_usd || 0)
-      });
-    } catch (error) {
-      console.error("Failed to fetch summary:", error);
-    }
   }
 
   function getUniqueLocations(): string[] {
@@ -303,8 +302,8 @@ export default function RealEstatePage() {
               <option value="address-desc">Sort: Address Z-A</option>
               <option value="estimated_price_usd-desc">Sort: Price High-Low</option>
               <option value="estimated_price_usd-asc">Sort: Price Low-High</option>
-              <option value="heathers_share-desc">Sort: Heather's Share High-Low</option>
-              <option value="heathers_share-asc">Sort: Heather's Share Low-High</option>
+              <option value="heathers_share-desc">Sort: Heather&apos;s Share High-Low</option>
+              <option value="heathers_share-asc">Sort: Heather&apos;s Share Low-High</option>
             </select>
             <button
               onClick={() => {
@@ -332,7 +331,7 @@ export default function RealEstatePage() {
                 <th className="text-left p-4 font-medium">Status</th>
                 <th className="text-left p-4 font-medium">Estimated Price (AUD)</th>
                 <th className="text-left p-4 font-medium">Estimated Price (USD)</th>
-                <th className="text-left p-4 font-medium">Heather's Share</th>
+                <th className="text-left p-4 font-medium">Heather&apos;s Share</th>
                 <th className="text-left p-4 font-medium">Actions</th>
               </tr>
             </thead>
@@ -533,7 +532,7 @@ export default function RealEstatePage() {
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium mb-1">Heather's Share (%)</label>
+                    <label className="block text-sm font-medium mb-1">Heather&apos;s Share (%)</label>
                     <input
                       type="number"
                       step="0.1"

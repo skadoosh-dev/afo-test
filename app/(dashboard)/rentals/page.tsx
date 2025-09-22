@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { Search, Plus, Edit2, Trash2, Home, MapPin, DollarSign, TrendingUp, Calendar, X, ChevronDown } from "lucide-react";
+import { useEffect, useMemo, useState, useCallback } from "react";
+import { Search, Plus, Edit2, Trash2, Home, DollarSign, TrendingUp, Calendar, X, ChevronDown } from "lucide-react";
 
 type SortOrder = "asc" | "desc";
 
@@ -21,7 +21,6 @@ type Rental = {
 
 export default function RentalsPage() {
   const [rentals, setRentals] = useState<Rental[]>([]);
-  const [loading] = useState(true);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -56,9 +55,25 @@ export default function RentalsPage() {
     annual_income: 0
   });
 
+  const fetchSummary = useCallback(async () => {
+    try {
+      const res = await fetch("/api/rentals/summary", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = (await res.json()) as typeof summary;
+      setSummary({
+        total_properties: Number(json.total_properties || 0),
+        active_rentals: Number(json.active_rentals || 0),
+        monthly_income: Number(json.monthly_income || 0),
+        annual_income: Number(json.annual_income || 0)
+      });
+    } catch (error) {
+      console.error("Failed to fetch summary:", error);
+    }
+  }, []);
+
   useEffect(() => {
     void Promise.all([fetchRentals(), fetchSummary()]);
-  }, []);
+  }, [fetchSummary]);
 
   useEffect(() => {
     function handleClickOutside() {
@@ -89,22 +104,6 @@ export default function RentalsPage() {
     }
     const data = (await res.json()) as unknown;
     setRentals(Array.isArray(data) ? (data as Rental[]) : []);
-  }
-
-  async function fetchSummary() {
-    try {
-      const res = await fetch("/api/rentals/summary", { cache: "no-store" });
-      if (!res.ok) return;
-      const json = (await res.json()) as typeof summary;
-      setSummary({
-        total_properties: Number(json.total_properties || 0),
-        active_rentals: Number(json.active_rentals || 0),
-        monthly_income: Number(json.monthly_income || 0),
-        annual_income: Number(json.annual_income || 0)
-      });
-    } catch (error) {
-      console.error("Failed to fetch summary:", error);
-    }
   }
 
   function getUniqueLocations(): string[] {

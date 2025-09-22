@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { Search, Plus, Edit2, Trash2, DollarSign, TrendingUp, Calendar, X, ChevronDown } from "lucide-react";
 
 type SortOrder = "asc" | "desc";
@@ -18,7 +18,6 @@ type Distribution = {
 
 export default function DistributionsPage() {
   const [distributions, setDistributions] = useState<Distribution[]>([]);
-  const [loading] = useState(true);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -48,9 +47,25 @@ export default function DistributionsPage() {
     next_distribution: null as string | null
   });
 
+  const fetchSummary = useCallback(async () => {
+    try {
+      const res = await fetch("/api/distributions/summary", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = (await res.json()) as typeof summary;
+      setSummary({
+        total_cash_value: Number(json.total_cash_value || 0),
+        active_distributions: Number(json.active_distributions || 0),
+        total_distributions: Number(json.total_distributions || 0),
+        next_distribution: json.next_distribution
+      });
+    } catch (error) {
+      console.error("Failed to fetch summary:", error);
+    }
+  }, []);
+
   useEffect(() => {
     void Promise.all([fetchDistributions(), fetchSummary()]);
-  }, []);
+  }, [fetchSummary]);
 
   useEffect(() => {
     function handleClickOutside() {
@@ -79,22 +94,6 @@ export default function DistributionsPage() {
     }
     const data = (await res.json()) as unknown;
     setDistributions(Array.isArray(data) ? (data as Distribution[]) : []);
-  }
-
-  async function fetchSummary() {
-    try {
-      const res = await fetch("/api/distributions/summary", { cache: "no-store" });
-      if (!res.ok) return;
-      const json = (await res.json()) as typeof summary;
-      setSummary({
-        total_cash_value: Number(json.total_cash_value || 0),
-        active_distributions: Number(json.active_distributions || 0),
-        total_distributions: Number(json.total_distributions || 0),
-        next_distribution: json.next_distribution
-      });
-    } catch (error) {
-      console.error("Failed to fetch summary:", error);
-    }
   }
 
   function getUniqueTypes(): string[] {

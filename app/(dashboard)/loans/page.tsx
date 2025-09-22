@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { Search, Plus, Edit2, Trash2, DollarSign, TrendingDown, Calendar, Info, X, Check, ChevronDown } from "lucide-react";
+import { useEffect, useMemo, useState, useCallback } from "react";
+import { Search, Plus, Edit2, Trash2, DollarSign, TrendingDown, Calendar, Info, X, ChevronDown } from "lucide-react";
 
 type SortOrder = "asc" | "desc";
 
@@ -21,7 +21,6 @@ type Loan = {
 
 export default function LoansPage() {
   const [loans, setLoans] = useState<Loan[]>([]);
-  const [loading] = useState(true);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -53,9 +52,25 @@ export default function LoansPage() {
     next_due_date: null as string | null
   });
 
+  const fetchSummary = useCallback(async () => {
+    try {
+      const res = await fetch("/api/loans/summary", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = (await res.json()) as typeof summary;
+      setSummary({
+        total_outstanding: Number(json.total_outstanding || 0),
+        active_loans: Number(json.active_loans || 0),
+        avg_interest_rate: Number(json.avg_interest_rate || 0),
+        next_due_date: json.next_due_date
+      });
+    } catch (error) {
+      console.error("Failed to fetch summary:", error);
+    }
+  }, []);
+
   useEffect(() => {
     void Promise.all([fetchLoans(), fetchSummary()]);
-  }, []);
+  }, [fetchSummary]);
 
   useEffect(() => {
     function handleClickOutside() {
@@ -85,23 +100,6 @@ export default function LoansPage() {
     }
     const data = (await res.json()) as unknown;
     setLoans(Array.isArray(data) ? (data as Loan[]) : []);
-  }
-
-
-  async function fetchSummary() {
-    try {
-      const res = await fetch("/api/loans/summary", { cache: "no-store" });
-      if (!res.ok) return;
-      const json = (await res.json()) as typeof summary;
-      setSummary({
-        total_outstanding: Number(json.total_outstanding || 0),
-        active_loans: Number(json.active_loans || 0),
-        avg_interest_rate: Number(json.avg_interest_rate || 0),
-        next_due_date: json.next_due_date
-      });
-    } catch (error) {
-      console.error("Failed to fetch summary:", error);
-    }
   }
 
   function getUniqueBorrowers(): string[] {

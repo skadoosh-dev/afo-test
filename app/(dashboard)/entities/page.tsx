@@ -18,7 +18,6 @@ type Entity = {
 
 export default function EntitiesPage() {
   const [entities, setEntities] = useState<Entity[]>([]);
-  const [loading] = useState(true);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
