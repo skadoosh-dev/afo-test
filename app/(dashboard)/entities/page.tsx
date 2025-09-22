@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-// Local type definitions based on database schema
-import { Search, Plus, Edit2, Trash2, FileText, X } from "lucide-react";
+import { Search, Plus, Edit2, Trash2, FileText, X, Check, ChevronDown } from "lucide-react";
 
 type SortOrder = "asc" | "desc";
 
@@ -21,30 +20,55 @@ export default function EntitiesPage() {
   const [entities, setEntities] = useState<Entity[]>([]);
   const [loading] = useState(true);
 
-  // UI state
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [typeFilter, setTypeFilter] = useState("All");
   const [sortBy, setSortBy] = useState<keyof Entity>("name");
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
+  const [showStatusDropdown, setShowStatusDropdown] = useState(false);
+  const [showTypeDropdown, setShowTypeDropdown] = useState(false);
+  const [showFormStatusDropdown, setShowFormStatusDropdown] = useState(false);
+  const [showFormTypeDropdown, setShowFormTypeDropdown] = useState(false);
+  const [showFormJurisdictionDropdown, setShowFormJurisdictionDropdown] = useState(false);
 
-  // Modal state
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Entity | null>(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [form, setForm] = useState<Partial<Entity>>({
     name: "",
     type: "",
-    status: "Active",
-    jurisdiction: "Delaware",
+    status: "",
+    jurisdiction: "",
     established_date: null,
     notes: "",
   });
 
-  // Dynamic options will be loaded from API
 
   useEffect(() => {
     void fetchEntities();
   }, []);
+
+  useEffect(() => {
+    function handleClickOutside() {
+      setShowStatusDropdown(false);
+      setShowTypeDropdown(false);
+      setShowFormStatusDropdown(false);
+      setShowFormTypeDropdown(false);
+      setShowFormJurisdictionDropdown(false);
+    }
+    
+    if (showStatusDropdown || showTypeDropdown || showFormStatusDropdown || showFormTypeDropdown || showFormJurisdictionDropdown) {
+      const timeoutId = setTimeout(() => {
+        document.addEventListener('click', handleClickOutside);
+      }, 200);
+      
+      return () => {
+        clearTimeout(timeoutId);
+        document.removeEventListener('click', handleClickOutside);
+      };
+    }
+  }, [showStatusDropdown, showTypeDropdown, showFormStatusDropdown, showFormTypeDropdown, showFormJurisdictionDropdown]);
 
   async function fetchEntities() {
     const res = await fetch("/api/entities", { cache: "no-store" });
@@ -57,7 +81,6 @@ export default function EntitiesPage() {
     setEntities(Array.isArray(data) ? (data as Entity[]) : []);
   }
 
-  // Helper functions to extract unique values from existing data
   function getUniqueEntityTypes(): string[] {
     const types = new Set<string>();
     entities.forEach(entity => {
@@ -82,13 +105,84 @@ export default function EntitiesPage() {
     return Array.from(jurisdictions).sort();
   }
 
+
+  function CustomDropdown({ 
+    value, 
+    onChange, 
+    options, 
+    placeholder, 
+    isOpen, 
+    onToggle 
+  }: {
+    value: string;
+    onChange: (value: string) => void;
+    options: string[];
+    placeholder: string;
+    isOpen: boolean;
+    onToggle: () => void;
+  }) {
+    const filteredOptions = options.filter(option => 
+      option.toLowerCase().includes(value.toLowerCase())
+    );
+
+    const handleOptionSelect = (option: string) => {
+      onChange(option);
+      onToggle();
+    };
+
+    return (
+      <div className="relative">
+        <div className="relative">
+          <input
+            type="text"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            className="w-full px-3 py-2 pr-10 border border-black/20 dark:border-white/20 rounded-lg bg-white dark:bg-black focus:outline-none focus:ring-2 focus:ring-blue-500"
+            placeholder={placeholder}
+            autoComplete="off"
+          />
+          <button
+            type="button"
+            onClick={onToggle}
+            className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 dark:text-gray-300 dark:hover:text-gray-100"
+            title="Select from existing"
+          >
+            <ChevronDown size={16} />
+          </button>
+        </div>
+        
+        {isOpen && (
+          <div className="absolute z-10 w-full mt-1 bg-gray-800 border border-gray-600 rounded-lg shadow-lg">
+            {filteredOptions.length > 0 ? (
+              filteredOptions.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => handleOptionSelect(option)}
+                  className="w-full px-3 py-2 text-left text-white hover:bg-gray-700 flex items-center justify-between first:rounded-t-lg last:rounded-b-lg"
+                >
+                  <span>{option}</span>
+                  {value === option && <Check size={16} className="text-green-400" />}
+                </button>
+              ))
+            ) : (
+              <div className="px-3 py-2 text-gray-400 text-sm">
+                Type anything you want - no restrictions!
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   function resetForm() {
     setEditing(null);
     setForm({
       name: "",
       type: "",
-      status: "Active",
-      jurisdiction: "Delaware",
+      status: "",
+      jurisdiction: "",
       established_date: null,
       notes: "",
     });
@@ -107,12 +201,24 @@ export default function EntitiesPage() {
     setShowModal(true);
   }
 
-  async function onDelete(id: string) {
-    if (!confirm("Delete this entity?")) return;
-    const res = await fetch(`/api/entities?id=${id}`, { method: "DELETE" });
+  function onDelete(id: string) {
+    setDeletingId(id);
+    setShowDeleteModal(true);
+  }
+
+  async function confirmDelete() {
+    if (!deletingId) return;
+    const res = await fetch(`/api/entities?id=${deletingId}`, { method: "DELETE" });
     if (!res.ok) console.error(await res.text());
+    setShowDeleteModal(false);
+    setDeletingId(null);
     void fetchEntities();
     void fetchSummary();
+  }
+
+  function cancelDelete() {
+    setShowDeleteModal(false);
+    setDeletingId(null);
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -232,26 +338,26 @@ export default function EntitiesPage() {
             <div className="text-sm text-black/60 dark:text-white/60 flex items-center">Showing {filtered.length} entities</div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 border border-black/20 dark:border-white/20 rounded-lg bg-white dark:bg-black"
-            >
-              <option value="All">Status: All</option>
-              {getUniqueEntityStatuses().map((s) => (
-                <option key={s} value={s}>{`Status: ${s}`}</option>
-              ))}
-            </select>
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="px-3 py-2 border border-black/20 dark:border-white/20 rounded-lg bg-white dark:bg-black"
-            >
-              <option value="All">Type: All</option>
-              {getUniqueEntityTypes().map((t) => (
-                <option key={t} value={t}>{`Type: ${t}`}</option>
-              ))}
-            </select>
+            <div className="w-40">
+              <CustomDropdown
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={["All", "Active", "Inactive", "Pending", "Suspended"]}
+                placeholder="Status: All"
+                isOpen={showStatusDropdown}
+                onToggle={() => setShowStatusDropdown(!showStatusDropdown)}
+              />
+            </div>
+            <div className="w-40">
+              <CustomDropdown
+                value={typeFilter}
+                onChange={setTypeFilter}
+                options={["All", "LLC", "Corporation", "Partnership", "Trust", "Foundation"]}
+                placeholder="Type: All"
+                isOpen={showTypeDropdown}
+                onToggle={() => setShowTypeDropdown(!showTypeDropdown)}
+              />
+            </div>
             <select
               value={`${String(sortBy)}-${sortOrder}`}
               onChange={(e) => {
@@ -354,9 +460,9 @@ export default function EntitiesPage() {
       </div>
 
       {showModal ? (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-black rounded-lg p-6 w-full max-w-md mx-4">
-            <div className="flex items-center justify-between mb-4">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-black rounded-lg w-full max-w-md max-h-[90vh] relative overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between p-6 pb-4 border-b border-gray-200 dark:border-gray-700 flex-shrink-0">
               <h2 className="text-lg font-semibold">{editing ? "Edit Entity" : "Add New Entity"}</h2>
               <button
                 onClick={() => {
@@ -369,7 +475,8 @@ export default function EntitiesPage() {
               </button>
             </div>
 
-            <form onSubmit={onSubmit} className="space-y-4">
+            <div className="flex-1 overflow-y-auto p-6 pt-4">
+              <form onSubmit={onSubmit} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Entity Name</label>
                 <input
@@ -385,46 +492,89 @@ export default function EntitiesPage() {
                   <label className="block text-sm font-medium mb-1">Type</label>
                   <div className="relative">
                     <input
-                      list="entity-types"
-                      value={form.type}
+                      type="text"
+                      value={form.type ?? ""}
                       onChange={(e) => setForm({ ...form, type: e.target.value })}
-                      className="w-full px-3 py-2 border border-black/20 dark:border-white/20 rounded-lg bg-white dark:bg-black focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none"
-                      placeholder="Select or enter entity type"
-                      required
+                      className="w-full px-3 py-2 pr-10 border border-black/20 dark:border-white/20 rounded-lg bg-white dark:bg-black focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      placeholder="Type any entity type"
+                      autoComplete="off"
                     />
-                    <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
-                      <svg className="w-4 h-4 text-black/40 dark:text-white/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                      </svg>
-                    </div>
-                    <datalist id="entity-types">
-                      {getUniqueEntityTypes().map((t) => (
-                        <option key={t} value={t} />
-                      ))}
-                    </datalist>
+                    <button
+                      type="button"
+                      onClick={() => setShowFormTypeDropdown(!showFormTypeDropdown)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                      title="Show existing types"
+                    >
+                      <ChevronDown size={16} className={`transition-transform ${showFormTypeDropdown ? 'rotate-180' : ''}`} />
+                    </button>
                   </div>
+                  {showFormTypeDropdown && (
+                    <div className="mt-2 p-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg relative z-10">
+                      <div className="text-xs font-medium text-gray-600 dark:text-gray-400 mb-2">Existing Types:</div>
+                      <div className="flex flex-wrap gap-1">
+                        {getUniqueEntityTypes().map((type) => (
+                          <button
+                            key={type}
+                            type="button"
+                            onClick={() => {
+                              setForm({ ...form, type });
+                              setShowFormTypeDropdown(false);
+                            }}
+                            className="px-2 py-1 text-xs bg-gray-100 dark:bg-gray-800 text-black dark:text-white rounded hover:bg-gray-200 dark:hover:bg-gray-700"
+                          >
+                            {type}
+                          </button>
+                        ))}
+                        {getUniqueEntityTypes().length === 0 && (
+                          <span className="text-xs text-gray-500 dark:text-gray-400">No existing types</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1">Status</label>
                   <div className="relative">
                     <input
-                      list="entity-statuses"
-                      value={form.status}
+                      type="text"
+                      value={form.status ?? ""}
                       onChange={(e) => setForm({ ...form, status: e.target.value })}
-                      className="w-full px-3 py-2 border border-black/20 dark:border-white/20 rounded-lg bg-white dark:bg-black focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none"
-                      placeholder="Select or enter status"
+                      className="w-full px-3 py-2 pr-10 border border-black/20 dark:border-white/20 rounded-lg bg-white dark:bg-black focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      placeholder="Type any status"
+                      autoComplete="off"
                     />
-                    <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
-                      <svg className="w-4 h-4 text-black/40 dark:text-white/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                      </svg>
-                    </div>
-                    <datalist id="entity-statuses">
-                      {getUniqueEntityStatuses().map((s) => (
-                        <option key={s} value={s} />
-                      ))}
-                    </datalist>
+                    <button
+                      type="button"
+                      onClick={() => setShowFormStatusDropdown(!showFormStatusDropdown)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                      title="Show existing statuses"
+                    >
+                      <ChevronDown size={16} className={`transition-transform ${showFormStatusDropdown ? 'rotate-180' : ''}`} />
+                    </button>
                   </div>
+                  {showFormStatusDropdown && (
+                    <div className="mt-2 p-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg relative z-10">
+                      <div className="text-xs font-medium text-gray-600 dark:text-gray-400 mb-2">Existing Statuses:</div>
+                      <div className="flex flex-wrap gap-1">
+                        {getUniqueEntityStatuses().map((status) => (
+                          <button
+                            key={status}
+                            type="button"
+                            onClick={() => {
+                              setForm({ ...form, status });
+                              setShowFormStatusDropdown(false);
+                            }}
+                            className="px-2 py-1 text-xs bg-gray-100 dark:bg-gray-800 text-black dark:text-white rounded hover:bg-gray-200 dark:hover:bg-gray-700"
+                          >
+                            {status}
+                          </button>
+                        ))}
+                        {getUniqueEntityStatuses().length === 0 && (
+                          <span className="text-xs text-gray-500 dark:text-gray-400">No existing statuses</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -433,24 +583,45 @@ export default function EntitiesPage() {
                   <label className="block text-sm font-medium mb-1">Jurisdiction</label>
                   <div className="relative">
                     <input
-                      list="jurisdictions"
-                      value={form.jurisdiction}
+                      type="text"
+                      value={form.jurisdiction ?? ""}
                       onChange={(e) => setForm({ ...form, jurisdiction: e.target.value })}
-                      className="w-full px-3 py-2 border border-black/20 dark:border-white/20 rounded-lg bg-white dark:bg-black focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none"
-                      placeholder="Select or enter jurisdiction"
-                      required
+                      className="w-full px-3 py-2 pr-10 border border-black/20 dark:border-white/20 rounded-lg bg-white dark:bg-black focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      placeholder="Type any jurisdiction"
+                      autoComplete="off"
                     />
-                    <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
-                      <svg className="w-4 h-4 text-black/40 dark:text-white/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                      </svg>
-                    </div>
-                    <datalist id="jurisdictions">
-                      {getUniqueJurisdictions().map((j) => (
-                        <option key={j} value={j} />
-                      ))}
-                    </datalist>
+                    <button
+                      type="button"
+                      onClick={() => setShowFormJurisdictionDropdown(!showFormJurisdictionDropdown)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                      title="Show existing jurisdictions"
+                    >
+                      <ChevronDown size={16} className={`transition-transform ${showFormJurisdictionDropdown ? 'rotate-180' : ''}`} />
+                    </button>
                   </div>
+                  {showFormJurisdictionDropdown && (
+                    <div className="mt-2 p-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg relative z-10">
+                      <div className="text-xs font-medium text-gray-600 dark:text-gray-400 mb-2">Existing Jurisdictions:</div>
+                      <div className="flex flex-wrap gap-1">
+                        {getUniqueJurisdictions().map((jurisdiction) => (
+                          <button
+                            key={jurisdiction}
+                            type="button"
+                            onClick={() => {
+                              setForm({ ...form, jurisdiction });
+                              setShowFormJurisdictionDropdown(false);
+                            }}
+                            className="px-2 py-1 text-xs bg-gray-100 dark:bg-gray-800 text-black dark:text-white rounded hover:bg-gray-200 dark:hover:bg-gray-700"
+                          >
+                            {jurisdiction}
+                          </button>
+                        ))}
+                        {getUniqueJurisdictions().length === 0 && (
+                          <span className="text-xs text-gray-500 dark:text-gray-400">No existing jurisdictions</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1">Established Date</label>
@@ -473,8 +644,16 @@ export default function EntitiesPage() {
                 />
               </div>
 
-              <div className="flex gap-3 pt-4">
-                <button type="submit" className="flex-1 bg-blue-600 text-white py-2 px-4 rounded-lg hover:bg-blue-700">
+              </form>
+            </div>
+
+            <div className="p-6 pt-4 border-t border-gray-200 dark:border-gray-700 flex-shrink-0">
+              <div className="flex gap-3">
+                <button 
+                  type="submit" 
+                  onClick={onSubmit}
+                  className="flex-1 bg-blue-600 text-white py-2 px-4 rounded-lg hover:bg-blue-700"
+                >
                   {editing ? "Update Entity" : "Add Entity"}
                 </button>
                 <button
@@ -488,7 +667,34 @@ export default function EntitiesPage() {
                   Cancel
                 </button>
               </div>
-            </form>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {showDeleteModal ? (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-black rounded-lg p-6 w-full max-w-sm mx-4">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Confirm Delete</h3>
+            </div>
+            <p className="text-gray-600 dark:text-gray-300 mb-6">
+              Are you sure you want to delete this entity? This action cannot be undone.
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={cancelDelete}
+                className="flex-1 px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-white rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmDelete}
+                className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+              >
+                Delete
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
